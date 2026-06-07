@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Eren Yeager • Terminal</title>
-    <!-- Include Supabase CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --bg-global: #000000;
@@ -162,7 +160,6 @@
         }
         .nav-name { font-size: 16px; font-weight: 600; }
         
-        /* Information Symbol File Opener Button */
         .info-symbol-btn {
             color: var(--accent);
             background: none;
@@ -487,6 +484,9 @@
     </div>
 
 </div>
+
+<!-- GUARANTEED ORDER DEPENDENCY LOADING BLOCK -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
     // --- DATABASE CREDENTIALS CONFIGURATION ---
