@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Eren Yeager • Terminal</title>
+    <!-- Include Supabase CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg-global: #000000;
+            --bg-card: #1c1c1e;
+            --border: #2c2c2e;
+            --text-main: #ffffff;
+            --text-muted: #8e8e93;
+            --accent: #0a84ff;
+            --bubble-inbound: #262629;
+            --danger: #ff453a;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-global);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 420px;
+            height: 100vh;
+            background: #000000;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        @media (min-width: 421px) {
+            .app-shell {
+                height: 85vh;
+                border-radius: 30px;
+                border: 1px solid var(--border);
+                box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+            }
+        }
+
+        /* Views State Management */
+        .view {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            background: #000000;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #profileView { z-index: 10; transform: translateX(0); overflow-y: auto; }
+        #chatView { z-index: 20; transform: translateX(100%); }
+        
+        .slide-left { transform: translateX(-30%); }
+        .slide-active { transform: translateX(0) !important; }
+
+        /* --- PROFILE VIEW --- */
+        .profile-hero {
+            position: relative;
+            text-align: center;
+            padding: 40px 20px 24px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .profile-avatar-wrapper {
+            position: relative;
+            width: 110px;
+            height: 110px;
+            margin: 0 auto 16px auto;
+        }
+
+        .profile-avatar {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--accent);
+            display: block;
+        }
+
+        .verified-badge {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            background: var(--accent);
+            color: #fff;
+            font-size: 12px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #000;
+        }
+
+        .profile-hero h1 { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+        .profile-hero p { color: var(--text-muted); font-size: 15px; margin-bottom: 16px; }
+
+        .action-btn {
+            background: var(--bg-card);
+            border: none;
+            color: var(--accent);
+            padding: 10px 24px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .profile-section { padding: 20px; }
+        .section-title { font-size: 13px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; letter-spacing: 0.5px; }
+        .info-card { background: var(--bg-card); border-radius: 14px; padding: 14px; margin-bottom: 20px; line-height: 1.5; font-size: 15px; }
+
+        /* --- CHAT VIEW NAVBAR --- */
+        .ios-navbar {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            background: rgba(0,0,0,0.8);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 100;
+            position: relative;
+        }
+
+        .back-btn { color: var(--accent); background: none; border: none; font-size: 17px; cursor: pointer; }
+        
+        .nav-identity { 
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .nav-name { font-size: 16px; font-weight: 600; }
+        
+        /* The requested Files info symbol */
+        .info-symbol-btn {
+            color: var(--accent);
+            background: none;
+            border: none;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: background 0.2s;
+        }
+        .info-symbol-btn:active { background: rgba(255,255,255,0.1); }
+
+        /* --- DROPDOWN SHARED MEDIA DRAWER --- */
+        .shared-media-drawer {
+            background: #1c1c1e;
+            border-bottom: 1px solid var(--border);
+            padding: 14px 16px;
+            display: none; /* Controlled interactively via state hooks */
+            flex-direction: column;
+            gap: 10px;
+            animation: slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .drawer-header {
+            font-size: 12px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+        .drawer-grid {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            padding-bottom: 4px;
+        }
+        .drawer-grid::-webkit-scrollbar { display: none; }
+        
+        .drawer-item {
+            width: 65px;
+            height: 65px;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #000;
+            flex-shrink: 0;
+            position: relative;
+            cursor: pointer;
+            border: 1px solid var(--border);
+        }
+        .drawer-item img, .drawer-item video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .video-indicator {
+            position: absolute;
+            bottom: 2px;
+            right: 4px;
+            font-size: 9px;
+            background: rgba(0,0,0,0.6);
+            padding: 1px 3px;
+            border-radius: 3px;
+        }
+
+        /* --- MESSAGES FEED --- */
+        .feed {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            background: #000000;
+        }
+
+        .message-wrapper {
+            display: flex;
+            flex-direction: column;
+            max-width: 80%;
+            align-self: flex-start;
+            align-items: flex-start;
+            position: relative;
+        }
+
+        .bubble-container { position: relative; cursor: pointer; }
+
+        .bubble {
+            padding: 10px 16px;
+            border-radius: 20px;
+            font-size: 16px;
+            line-height: 1.4;
+            word-break: break-word;
+            background: var(--bubble-inbound); 
+            color: #fff;
+        }
+
+        .reply-context-tag {
+            font-size: 12px;
+            color: var(--accent);
+            background: rgba(10, 132, 255, 0.1);
+            padding: 4px 10px;
+            border-radius: 10px;
+            margin-bottom: 4px;
+            border-left: 2px solid var(--accent);
+        }
+
+        .media-container {
+            margin-bottom: 4px;
+            border-radius: 16px;
+            overflow: hidden;
+            display: block;
+            border: 1px solid var(--border);
+            background: #111;
+        }
+        .media-container img, .media-container video {
+            width: 100%;
+            max-width: 240px;
+            max-height: 280px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .msg-meta { font-size: 11px; color: var(--text-muted); margin-top: 4px; padding: 0 6px; }
+
+        /* --- REACTIONS OVERLAY --- */
+        .reactions-cluster {
+            display: flex;
+            position: absolute;
+            top: -14px;
+            right: 6px;
+            background: #2c2c2e;
+            padding: 2px 6px;
+            border-radius: 20px;
+            gap: 2px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            font-size: 11px;
+            z-index: 5;
+        }
+
+        /* --- LIGHTBOX OVERLAY --- */
+        .lightbox-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            z-index: 1000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1010;
+        }
+        .lightbox-content {
+            max-width: 100%;
+            max-height: 75vh;
+            border-radius: 16px;
+            object-fit: contain;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+            animation: popUp 0.25s cubic-bezier(0.1, 1, 0.1, 1);
+        }
+
+        /* --- LONG-PRESS CONTEXT MENU --- */
+        .haptic-menu-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.3);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            z-index: 500;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .menu-bubble-clone { transform: scale(1.05); margin-bottom: 20px; pointer-events: none; }
+        .reaction-picker-panel { display: flex; background: #1c1c1e; padding: 8px 14px; border-radius: 30px; gap: 14px; font-size: 24px; margin-bottom: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popUp 0.15s ease; }
+        .reaction-option { cursor: pointer; transition: transform 0.1s; }
+        .reaction-option:active { transform: scale(1.4); }
+
+        .action-menu-list { width: 220px; background: #1c1c1e; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popUp 0.18s ease; }
+        .menu-row { padding: 12px 16px; font-size: 16px; color: #fff; display: flex; justify-content: space-between; align-items: center; cursor: pointer; border-bottom: 1px solid var(--border); }
+        .menu-row:last-child { border-bottom: none; }
+        .menu-row:active { background: #2c2c2e; }
+        .menu-row.destructive { color: var(--danger); }
+
+        /* --- INPUT COMPOSER --- */
+        .input-tray { padding: 12px 16px; border-top: 1px solid var(--border); background: #000; }
+        .reply-indicator-bar { display: none; background: #1c1c1e; padding: 6px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 8px; color: var(--accent); justify-content: space-between; }
+        .attachment-bar { display: flex; align-items: center; gap: 10px; background: #1c1c1e; border-radius: 22px; padding: 4px 6px 4px 14px; }
+        .chat-input { flex: 1; background: transparent; border: none; color: #fff; font-size: 16px; outline: none; padding: 8px 0; user-select: text; }
+        .tray-icon-btn { font-size: 22px; color: var(--accent); cursor: pointer; }
+        .send-btn { background: var(--accent); color: #fff; border: none; width: 30px; height: 30px; border-radius: 50%; font-size: 15px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        
+        .codename-banner { background: rgba(10, 132, 255, 0.1); color: var(--accent); padding: 8px; text-align: center; border-radius: 10px; font-size: 13px; margin-bottom: 8px; }
+        .preview-box { display: none; position: relative; margin-bottom: 8px; align-self: flex-start; padding-left: 8px; }
+        .preview-box img, .preview-box video { width: 60px; height: 60px; object-fit: cover; border-radius: 10px; }
+        .close-preview { position: absolute; top: -6px; right: -6px; background: #ff453a; color: white; border: none; width: 18px; height: 18px; border-radius: 50%; font-size: 12px; }
+
+        @keyframes popUp {
+            from { transform: scale(0.85); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        @keyframes slideDown {
+            from { transform: translateY(-20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-shell">
+
+    <!-- MEDIA LIGHTBOX -->
+    <div class="lightbox-overlay" id="lightbox">
+        <button class="lightbox-close" id="closeLightbox">×</button>
+        <div id="lightboxContainer" style="width:100%; display:flex; justify-content:center;"></div>
+    </div>
+
+    <!-- HAPTIC INTERACTIVE OVERLAY MENU -->
+    <div class="haptic-menu-backdrop" id="hapticMenu">
+        <div class="reaction-picker-panel">
+            <span class="reaction-option" data-reaction="❤️">❤️</span>
+            <span class="reaction-option" data-reaction="😂">😂</span>
+            <span class="reaction-option" data-reaction="👍">👍</span>
+            <span class="reaction-option" data-reaction="😢">😢</span>
+            <span class="reaction-option" data-reaction="😡">😡</span>
+            <span class="reaction-option" data-reaction="😮">😮</span>
+        </div>
+        <div id="bubbleCloneSlot"></div>
+        <div class="action-menu-list">
+            <div class="menu-row" id="optReply">Reply <span>💬</span></div>
+            <div class="menu-row destructive" id="optDelete">Delete <span>🗑️</span></div>
+        </div>
+    </div>
+
+    <!-- VIEW 1: PROFILE PORTFOLIO -->
+    <div class="view" id="profileView">
+        <div class="profile-hero">
+            <div class="profile-avatar-wrapper">
+                <img class="profile-avatar" src="https://scontent.fmnl25-3.fna.fbcdn.net/v/t39.30808-6/479183233_1174513504070089_9139370560317708789_n.jpg?stp=dst-jpg_tt6&cstp=mx960x956&ctp=s960x956&_nc_cat=101&ccb=1-7&_nc_sid=a5f93a&_nc_ohc=89Wuw1KoLwwQ7kNvwHqA47L&_nc_oc=AdpWsmsHVMq7kvXKoxopn7EHCJ9O0QthkOFJNEA7jEhrM1ZXM60fee8pVKV-PYrGKZM&_nc_zt=23&_nc_ht=scontent.fmnl25-3.fna&_nc_gid=OCF4-hwxPmC6qtccLeFKoA&_nc_ss=7b2a8&oh=00_Af-_jFxUyK8pZgugBPic8WuioXgIgVcBg0hKqIzGFFyEDw&oe=6A2B2AE3" alt="Eren Yeager">
+                <div class="verified-badge">✓</div>
+            </div>
+            <h1>Eren Yeager</h1>
+            <p>Paradis Island • Scout Regiment</p>
+            <button class="action-btn" id="openInboxBtn">💬 Message</button>
+        </div>
+
+        <div class="profile-section">
+            <div class="section-title">Biography</div>
+            <div class="info-card">
+                "If you win, you live. If you lose, you die. If you don't fight, you can't win." Seeking absolute freedom. Drop an encrypted message directly into my terminal pipeline.
+            </div>
+        </div>
+    </div>
+
+    <!-- VIEW 2: TERMINAL CHAT WINDOW -->
+    <div class="view" id="chatView">
+        <div class="ios-navbar">
+            <button class="back-btn" id="backToProfileBtn">◀ Profile</button>
+            <div class="nav-identity">
+                <div class="nav-name">Eren Yeager</div>
+                <!-- Interactive Information Symbol File Opener -->
+                <button class="info-symbol-btn" id="toggleDrawerBtn">ⓘ</button>
+            </div>
+            <div style="width: 45px;"></div>
+        </div>
+
+        <!-- HIDDEN DROPDOWN FILE DRAWER (Reveals via Info Symbol click) -->
+        <div class="shared-media-drawer" id="sharedMediaDrawer">
+            <div class="drawer-header">Shared Media Gallery</div>
+            <div class="drawer-grid" id="drawerGrid">
+                <!-- Media dynamically mounted here -->
+            </div>
+        </div>
+
+        <div class="feed" id="chatFeed"></div>
+
+        <div class="input-tray">
+            <form id="submissionForm">
+                <div class="reply-indicator-bar" id="replyIndicator">
+                    <span id="replyPreviewText">Replying to msg...</span>
+                    <span style="cursor:pointer; font-weight:bold;" id="cancelReplyBtn">×</span>
+                </div>
+                <div class="codename-banner">💬 Send anything you want to say</div>
+                <div class="preview-box" id="mediaPreviewBox">
+                    <div id="previewTargetNode"></div>
+                    <button type="button" class="close-preview" id="killPreviewBtn">×</button>
+                </div>
+                <div class="attachment-bar">
+                    <label for="mediaInput" class="tray-icon-btn">📷</label>
+                    <input type="file" id="mediaInput" accept="image/*,video/*" style="display:none;">
+                    <input type="text" id="textCompositionInput" class="chat-input" placeholder="iMessage" autocomplete="off">
+                    <button type="submit" class="send-btn">↑</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- DATABASE CREDENTIALS CONFIGURATION ---
+    const SUPABASE_URL = 'https://pqlyiwznxlssqwjmkdqb.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_-bNYPxvTKoHe__QuxAzbpQ_m-2VE7bV';
+    const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Dom Cache
+    const profileView = document.getElementById('profileView'), chatView = document.getElementById('chatView');
+    const openInboxBtn = document.getElementById('openInboxBtn'), backToProfileBtn = document.getElementById('backToProfileBtn');
+    const chatFeed = document.getElementById('chatFeed'), sharedMediaDrawer = document.getElementById('sharedMediaDrawer'), drawerGrid = document.getElementById('drawerGrid'), toggleDrawerBtn = document.getElementById('toggleDrawerBtn');
+    const submissionForm = document.getElementById('submissionForm'), textCompositionInput = document.getElementById('textCompositionInput'), mediaInput = document.getElementById('mediaInput');
+    const mediaPreviewBox = document.getElementById('mediaPreviewBox'), previewTargetNode = document.getElementById('previewTargetNode'), killPreviewBtn = document.getElementById('killPreviewBtn');
+    
+    // Custom Effects Components
+    const lightbox = document.getElementById('lightbox'), lightboxContainer = document.getElementById('lightboxContainer'), closeLightbox = document.getElementById('closeLightbox');
+    const hapticMenu = document.getElementById('hapticMenu'), bubbleCloneSlot = document.getElementById('bubbleCloneSlot');
+    const replyIndicator = document.getElementById('replyIndicator'), replyPreviewText = document.getElementById('replyPreviewText'), cancelReplyBtn = document.getElementById('cancelReplyBtn');
+
+    let globalMessagesList = [], stagedMediaFile = null, activeTargetMenuId = null, activeReplyId = null;
+    let longPressTimer = null;
+
+    // Navigation Pipelines
+    openInboxBtn.addEventListener('click', () => {
+        profileView.classList.add('slide-left');
+        chatView.classList.add('slide-active');
+        loadMessageLogs();
+    });
+    backToProfileBtn.addEventListener('click', () => {
+        chatView.classList.remove('slide-active');
+        profileView.classList.remove('slide-left');
+        sharedMediaDrawer.style.display = 'none'; // Close drawer automatically on leave
+    });
+
+    // Toggle Shared Files/Media Drawer with ⓘ Button Click
+    toggleDrawerBtn.addEventListener('click', () => {
+        if (sharedMediaDrawer.style.display === 'flex') {
+            sharedMediaDrawer.style.display = 'none';
+        } else {
+            sharedMediaDrawer.style.display = 'flex';
+            renderTopSharedMediaBar();
+        }
+    });
+
+    // Pop-up Lightbox controllers
+    function openMediaLightbox(url, type) {
+        lightboxContainer.innerHTML = type === 'video' 
+            ? `<video class="lightbox-content" src="${url}" controls autoplay></video>`
+            : `<img class="lightbox-content" src="${url}" alt="Payload">`;
+        lightbox.style.display = 'flex';
+    }
+    closeLightbox.addEventListener('click', () => { lightbox.style.display = 'none'; lightboxContainer.innerHTML = ''; });
+    lightbox.addEventListener('click', (e) => { if(e.target === lightbox) { lightbox.style.display = 'none'; lightboxContainer.innerHTML = ''; } });
+
+    // Staging Media Preview Logic
+    mediaInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            stagedMediaFile = file;
+            const isVid = file.type.startsWith('video/');
+            previewTargetNode.innerHTML = isVid ? `<video src="${URL.createObjectURL(file)}" muted autoplay loop></video>` : `<img src="${URL.createObjectURL(file)}">`;
+            mediaPreviewBox.style.display = 'block';
+        }
+    });
+    killPreviewBtn.addEventListener('click', () => { stagedMediaFile = null; mediaInput.value = ''; mediaPreviewBox.style.display = 'none'; });
+
+    // Fetch Database Updates
+    async function loadMessageLogs() {
+        const { data, error } = await supabaseClient.from('messages').select('*').order('id', { ascending: true });
+        if (!error && data) {
+            globalMessagesList = data;
+            renderChatFeedUI();
+            if (sharedMediaDrawer.style.display === 'flex') {
+                renderTopSharedMediaBar();
+            }
+        }
+    }
+
+    // Build internal media dropdown file collection items
+    function renderTopSharedMediaBar() {
+        drawerGrid.innerHTML = '';
+        const mediaNodes = globalMessagesList.filter(m => m.media_url);
+        if(mediaNodes.length === 0) {
+            drawerGrid.innerHTML = `<div style="font-size:12px; color:var(--text-muted); padding:10px 0;">No media shared here yet.</div>`;
+            return;
+        }
+        mediaNodes.forEach(m => {
+            const div = document.createElement('div');
+            div.className = 'drawer-item';
+            div.innerHTML = m.media_type === 'video' 
+                ? `<video src="${m.media_url}" preload="metadata"></video><div class="video-indicator">📹</div>`
+                : `<img src="${m.media_url}">`;
+            div.addEventListener('click', () => openMediaLightbox(m.media_url, m.media_type));
+            drawerGrid.appendChild(div);
+        });
+    }
+
+    // Main Messaging Engine
+    function renderChatFeedUI() {
+        chatFeed.innerHTML = '';
+        if (globalMessagesList.length === 0) {
+            chatFeed.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin:auto; font-size:14px;">No messages here yet. Be the first to say something!</div>`;
+            return;
+        }
+
+        globalMessagesList.forEach(msg => {
+            const wrapper = document.createElement('div');
+            wrapper.className = `message-wrapper`;
+            wrapper.dataset.id = msg.id;
+            
+            const timestamp = new Date(msg.created_at);
+            const formattedTime = `${timestamp.toLocaleDateString([], {month:'short', day:'numeric'})} • ${timestamp.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`;
+
+            let replyHTML = '';
+            if (msg.text && msg.text.startsWith('[reply:')) {
+                const closeBrac = msg.text.indexOf(']');
+                const replyContextText = msg.text.substring(7, closeBrac);
+                replyHTML = `<div class="reply-context-tag">🔄 ${escapeHtmlLayout(replyContextText)}</div>`;
+            }
+
+            let assetHTML = '';
+            if (msg.media_url) {
+                assetHTML = msg.media_type === 'video'
+                    ? `<div class="media-container"><video src="${msg.media_url}" preload="metadata" playsinline></video></div>`
+                    : `<div class="media-container"><img src="${msg.media_url}"></div>`;
+            }
+
+            let cleanText = msg.text || '';
+            if (cleanText.startsWith('[reply:')) cleanText = cleanText.substring(cleanText.indexOf(']') + 1).trim();
+            const bubbleHTML = cleanText ? `<div class="bubble">${escapeHtmlLayout(cleanText)}</div>` : '';
+
+            let finalReactions = '';
+            if(msg.image_url && msg.image_url.startsWith('react:')) {
+                const reactionEmoji = msg.image_url.split(':')[1];
+                finalReactions = `<div class="reactions-cluster">${reactionEmoji}</div>`;
+            }
+
+            wrapper.innerHTML = `
+                <div class="bubble-container">
+                    ${finalReactions}
+                    ${replyHTML}
+                    ${assetHTML}
+                    ${bubbleHTML}
+                </div>
+                <div class="msg-meta">${formattedTime}</div>
+            `;
+
+            const interactiveNode = wrapper.querySelector('.bubble-container');
+            
+            interactiveNode.addEventListener('touchstart', (e) => handleInteractionStart(e, msg, interactiveNode));
+            interactiveNode.addEventListener('mousedown', (e) => handleInteractionStart(e, msg, interactiveNode));
+            interactiveNode.addEventListener('touchend', handleInteractionEnd);
+            interactiveNode.addEventListener('mouseup', handleInteractionEnd);
+            interactiveNode.addEventListener('mouseleave', handleInteractionEnd);
+
+            chatFeed.appendChild(wrapper);
+        });
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    function handleInteractionStart(e, msg, node) {
+        longPressTimer = setTimeout(() => {
+            longPressTimer = null;
+            openInteractiveHapticMenu(msg, node);
+        }, 700);
+    }
+
+    function handleInteractionEnd(e) {
+        if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+            
+            const clickTarget = e.currentTarget;
+            const img = clickTarget.querySelector('img');
+            const vid = clickTarget.querySelector('video');
+            const wrapper = clickTarget.closest('.message-wrapper');
+            const msgInstance = globalMessagesList.find(m => m.id == wrapper.dataset.id);
+            
+            if((img || vid) && msgInstance && hapticMenu.style.display !== 'flex') {
+                openMediaLightbox(msgInstance.media_url, msgInstance.media_type);
+            }
+        }
+    }
+
+    function openInteractiveHapticMenu(msg, node) {
+        activeTargetMenuId = msg.id;
+        bubbleCloneSlot.innerHTML = '';
+        const clone = node.cloneNode(true);
+        bubbleCloneSlot.appendChild(clone);
+        hapticMenu.style.display = 'flex';
+    }
+
+    hapticMenu.addEventListener('click', (e) => {
+        if(e.target === hapticMenu) hapticMenu.style.display = 'none';
+    });
+
+    // Handle Submitting Reaction
+    document.querySelectorAll('.reaction-option').forEach(item => {
+        item.addEventListener('click', async () => {
+            const emoji = item.getAttribute('data-reaction');
+            hapticMenu.style.display = 'none';
+            await supabaseClient.from('messages').update({ image_url: `react:${emoji}` }).eq('id', activeTargetMenuId);
+            loadMessageLogs();
+        });
+    });
+
+    // Handle Submitting Reply Context
+    document.getElementById('optReply').addEventListener('click', () => {
+        const targetMsg = globalMessagesList.find(m => m.id === activeTargetMenuId);
+        hapticMenu.style.display = 'none';
+        if (targetMsg) {
+            activeReplyId = targetMsg.id;
+            let snippet = targetMsg.text || "Media Attachment";
+            if (snippet.startsWith('[reply:')) snippet = snippet.substring(snippet.indexOf(']') + 1);
+            replyPreviewText.innerText = `Replying: "${snippet.substring(0, 20)}..."`;
+            replyIndicator.style.display = 'flex';
+            textCompositionInput.focus();
+        }
+    });
+    cancelReplyBtn.addEventListener('click', () => { activeReplyId = null; replyIndicator.style.display = 'none'; });
+
+    // Handle Deletions
+    document.getElementById('optDelete').addEventListener('click', async () => {
+        hapticMenu.style.display = 'none';
+        await supabaseClient.from('messages').delete().eq('id', activeTargetMenuId);
+        loadMessageLogs();
+    });
+
+    // Send Payload
+    submissionForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let textPayload = textCompositionInput.value.trim();
+        if (!textPayload && !stagedMediaFile) return;
+
+        let media_url = null, media_type = null;
+
+        if (stagedMediaFile) {
+            media_type = stagedMediaFile.type.startsWith('video/') ? 'video' : 'image';
+            const ext = stagedMediaFile.name.split('.').pop();
+            const storagePath = `${Math.random().toString(36).substring(2)}-${Date.now()}.${ext}`;
+
+            const { error: uploadError } = await supabaseClient.storage.from('portfolio-media').upload(storagePath, stagedMediaFile);
+            if (uploadError) { alert(`Upload fault: ${uploadError.message}`); return; }
+            const { data } = supabaseClient.storage.from('portfolio-media').getPublicUrl(storagePath);
+            media_url = data.publicUrl;
+        }
+
+        if (activeReplyId) {
+            const parentMsg = globalMessagesList.find(m => m.id === activeReplyId);
+            let parentTxt = parentMsg ? (parentMsg.text || "Media") : "Media";
+            if (parentTxt.startsWith('[reply:')) parentTxt = parentTxt.substring(parentTxt.indexOf(']') + 1);
+            textPayload = `[reply:${parentTxt.substring(0, 25).trim()}] ${textPayload}`;
+        }
+
+        const databaseRowPayload = {
+            codename: 'Visitor',
+            text: textPayload || null,
+            media_url: media_url,
+            media_type: media_type
+        };
+
+        const { error } = await supabaseClient.from('messages').insert([databaseRowPayload]);
+        if (!error) {
+            textCompositionInput.value = '';
+            stagedMediaFile = null;
+            mediaInput.value = '';
+            mediaPreviewBox.style.display = 'none';
+            activeReplyId = null;
+            replyIndicator.style.display = 'none';
+            loadMessageLogs();
+        }
+    });
+
+    function escapeHtmlLayout(str) {
+        return str ? str.replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t] || t)) : '';
+    }
+
+    // Fetch loop synchronizer
+    setInterval(() => {
+        if (chatView.classList.contains('slide-active') && hapticMenu.style.display !== 'flex') {
+            loadMessageLogs();
+        }
+    }, 4000);
+</script>
+
+</body>
+</html>
